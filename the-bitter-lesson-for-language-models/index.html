@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Can language models learn from what they discover during reinforcement learning? Frank Li tests a feedback loop between search and learning in 24 synthetic worlds.">
+  <meta name="color-scheme" content="light">
+  <title>The Bitter Lesson for Language Models — Frank Li</title>
+  <style>
+    @font-face { font-family: "Latin Modern Roman"; src: url("../fonts/lmroman10-regular.otf") format("opentype"); font-display: swap; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: white; color: #151515; font: 19px/1.55 "Latin Modern Roman", "Times New Roman", serif; }
+    main { max-width: 740px; margin: 64px auto 100px; padding: 0 24px; }
+    header { display: flex; justify-content: space-between; font-size: 17px; margin-bottom: 2.5rem; }
+    time { color: #555; }
+    a { color: #184e85; text-underline-offset: 0.15em; text-decoration-thickness: 1px; }
+    a:hover { color: #000; }
+    h1, h2, h3 { line-height: 1.18; text-wrap: balance; }
+    h1 { font-size: clamp(2rem, 5vw, 2.75rem); letter-spacing: -0.025em; margin: 0 0 1em; }
+    h2 { font-size: 1.55em; margin: 1.6em 0 0.6em; }
+    h3 { font-size: 1.2em; margin: 1.5em 0 0.6em; }
+    p { margin: 0 0 1em; }
+    ul { padding-left: 1.3em; }
+    li + li { margin-top: 0.7em; }
+    blockquote { margin: 1.4em 0; border-left: 2px solid #aaa; padding-left: 1.2em; }
+    figure { margin: 1.5em 0; }
+    figure a { cursor: zoom-in; }
+    img { display: block; width: 100%; height: auto; }
+    .results { overflow-x: auto; margin: 1.5em 0 0.5em; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9em; line-height: 1.25; font-variant-numeric: tabular-nums; border-block: 1.5px solid; }
+    th, td { padding: 0.6em 0.5em; text-align: left; }
+    thead { vertical-align: bottom; border-bottom: 1px solid #888; }
+    tbody th { font-weight: normal; }
+    tbody tr:last-child { border-top: 1px solid #aaa; }
+    .results + p { font-size: 0.9em; }
+    hr { border: 0; border-top: 1px solid #ccc; margin: 2.5em 0 0; }
+    @media (max-width: 540px) {
+      main { margin: 32px auto 64px; padding: 0 18px; }
+      body { font-size: 18px; }
+      header { margin-bottom: 1.8rem; }
+      table { font-size: 14px; }
+      th, td { padding: 0.6em 0.25em; }
+    }
+    @media (max-width: 365px) {
+      .results { margin-inline: -10px; }
+      th, td { padding-inline: 0.15em; }
+    }
+  </style>
+</head>
+<body>
+<main>
+<header><a href="../">Frank Li</a><time datetime="2026-12-15">December 15, 2026</time></header>
+<article>
+<h1 id="the-bitter-lesson-for-language-models">The Bitter Lesson for Language Models</h1>
+<h2 id="search-and-learning">Search and Learning</h2>
+<p>In “<a href="http://www.incompleteideas.net/IncIdeas/BitterLesson.html">The Bitter Lesson</a>,” Richard Sutton argues that the most enduring methods in AI are those that scale best with computation. He identifies search and learning as the two most important classes of such methods.</p>
+<p><a href="https://www.nature.com/articles/nature24270">AlphaGo Zero</a> is a great example of a method that was able to scale compute in both search and learning. AlphaGo Zero scaled search through Monte Carlo tree search, which was guided by the neural network's policy over promising moves. With a balance between exploration and exploitation, the search could discover new moves that were more favorable.</p>
+<p>AlphaGo Zero then trained the neural network's policy to match the improved distributions of moves found by search through a supervised learning objective. Having learned from the previous search, the improved policy could now provide better priors for the next round of search. AlphaGo Zero therefore had a self-reinforcing loop in which better search meant better training targets for learning, and the improved policy informed better search.</p>
+<h2 id="the-roles-of-pre-training-and-post-training">The Roles of Pre-Training and Post-Training</h2>
+<p>In pre-training, a language model is trained with the next-token prediction objective, allowing it to scale learning across trillions of tokens. This predictive learning pressure drives the development of causal understanding, intuition, and much of the model's raw intelligence.</p>
+<p>In post-training, a language model is trained using reinforcement learning with verifiable rewards (RLVR). This form of training seems to primarily elicit the latent capabilities acquired during pre-training, particularly reasoning and agentic behaviors. For example, consider the performance of language models on the AIME before OpenAI's o1. Despite having encountered extensive mathematical literature during pre-training, these models performed poorly on the AIME. Through reinforcement learning, the models can substantially improve their performance by developing reasoning behaviors such as self-verification, allowing them to leverage their existing math intuition. There is also some <a href="https://arxiv.org/abs/2505.24864">evidence</a> that prolonged reinforcement learning can develop novel reasoning strategies.</p>
+<p>However, outcome-based reinforcement learning does not exert the same predictive learning pressure as pre-training. Consider an agent tasked with designing a more efficient engine. During the trajectory, the agent experiments with different designs, runs simulations, and discovers previously unknown relationships between design choices and engine performance. Suppose we reward the agent based on the efficiency and robustness of its final design.</p>
+<p>Consider the scenario where, in one of the simulations, the agent discovers that a particular design modification causes excessive vibrations at high speeds. The policy gradient update might reinforce the agent's decision to abandon that modification, but there is no direct predictive learning pressure for the model to internalize the conditions under which excessive vibrations occur. Reinforcement learning may still indirectly incentivize the model to learn this relationship if doing so helps increase the expected reward. From this perspective, post-training helps to scale search by reinforcing the actions that allow the model to navigate the search space to succeed at the tasks effectively.</p>
+<h2 id="the-search-and-learning-loop">The Search and Learning Loop</h2>
+<p>AlphaGo Zero was able to scale search and learning together. For a language model, mid-training provides a way to establish a weaker but similar feedback loop between post-training and pre-training.</p>
+<p>In AlphaGo Zero, Monte Carlo tree search explored possible continuations from a given position, guided by the neural network's policy. In post-training, a language model explores different behaviors by sampling many trajectories for the same task. Through policy gradient updates, behaviors associated with successful outcomes become more likely, allowing the model to search more effectively in subsequent trajectories. The analogy is imperfect since Monte Carlo tree search leaves the neural network frozen during search, whereas post-training directly updates the model. Nevertheless, both processes identify more promising directions in their respective search spaces.</p>
+<p>In AlphaGo Zero, the improved distributions of moves discovered through search provided a natural learning target for the neural network's policy. For language models, an analogous learning target is the new knowledge, deductions, and intuitions acquired through experiences during post-training. Through mid-training, we can train directly on successful trajectories or synthetic training data that distills the knowledge acquired through the trajectories in post-training. The resulting predictive learning pressure in mid-training could help the model internalize the causal relationships it discovered through the new experiences.</p>
+<p>One can imagine a search and learning loop in which post-training enables the model to navigate complex tasks and acquire new information through these experiences. Mid-training then provides the predictive learning pressure to incorporate this new information into the model's intuition. With these improved priors, the model can undergo another round of post-training, enabling it to succeed at increasingly complex tasks and acquire even richer experiences.</p>
+<h2 id="the-experiment">The Experiment</h2>
+<p>I designed a small-scale experiment to test this feedback loop. I constructed 24 synthetic worlds, each with its own set of underlying dynamics intended to be completely novel to the model. To perform well in these worlds, the models would have to acquire and reason about new information through their interactions with the environment.</p>
+<p>For example, in PortAuthority, the agent is tasked with clearing vessels through a port's customs registry. The agent can make tool calls to inspect vessels and request approvals. One of the underlying rules is that the Harbor Master will refuse to grant approval before the Customs Desk has done so. Each of the 24 worlds has similar, consistent underlying dynamics.</p>
+<h3 id="the-first-round-of-search">The First Round of Search</h3>
+<p>I started with a mid-training checkpoint of <a href="https://huggingface.co/allenai/Olmo-3-1025-7B/tree/stage3-step9000">OLMo 3 7B</a>. I continued mid-training on general text and then performed supervised fine-tuning on <a href="https://huggingface.co/datasets/allenai/Dolci-Think-SFT-Olmo-Hybrid">Dolci</a> examples of reasoning and tool use. The resulting model served as the base model for reinforcement learning and had not encountered any of the 24 synthetic worlds.</p>
+<p>I trained the agent using a variant of Dr. GRPO and rewarded it based on its performance on tasks across the 24 synthetic worlds. Each reinforcement learning step consisted of 24 problems with 12 rollouts per problem. As illustrated in the graph below, the model's performance improved substantially during the initial stages of training, although the rate of improvement appeared to slow by step 180. This concluded the first round of post-training.</p>
+<figure><a href="figures/first-round.png"><img src="figures/first-round.png" width="2200" height="1320" alt="First-round validation pass@1 rose from 1.82% at initialization to 16.28% at step 180."></a></figure>
+<h3 id="the-first-round-of-learning">The First Round of Learning</h3>
+<p>The first round of post-training produced the model checkpoint at step 180 and a collection of successful and unsuccessful trajectories across all 24 worlds. I tested two approaches to learning from this experience: learning directly from the trajectories and distilling the post-trained policy.</p>
+<ul>
+<li><strong>Mid-training on experiences.</strong> I prompted the original base model to distill successful and unsuccessful trajectories into short notes. After filtering and deduplication, these served as synthetic training data for mid-training. I then returned to the original mid-training checkpoint and continued pre-training on a mixture of general text, successful trajectories, and distilled notes.</li>
+<li><strong>On-policy distillation (OPD).</strong> I initialized a student from the base model used for reinforcement learning and used the step 180 checkpoint as the frozen teacher. The student generated its own trajectories on tasks that the teacher had successfully solved and received token-level feedback from the frozen teacher.</li>
+</ul>
+<p>The following is an example of a note generated from a trajectory in PortAuthority.</p>
+<blockquote>
+<p>The check/trial was obtaining the Customs stamp for MV Mipel, which was required before the Harbor Master could countersign the release. On the following turn, the Harbor Master's countersign was recorded, enabling the vessel's release.</p>
+</blockquote>
+<p>In mid-training, the model will hopefully internalize the dependency between Customs approval and the Harbor Master's signature.</p>
+<p>To evaluate how much the model internalized the underlying dynamics of the worlds, I constructed some causal probes across all 24 worlds. These probes tested the model's ability to diagnose failures, identify preventative actions, and predict counterfactual outcomes.</p>
+
+
+<div class="results" role="region" aria-label="Causal probe accuracy" tabindex="0">
+<table>
+<thead>
+<tr>
+<th>Causal probe</th>
+<th style="text-align: right;">Baseline (step 180)</th>
+<th style="text-align: right;">Mid-training on experiences</th>
+<th style="text-align: right;">On-policy distillation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Diagnosis</th>
+<td style="text-align: right;">34.11%</td>
+<td style="text-align: right;">36.98%</td>
+<td style="text-align: right;">Pending</td>
+</tr>
+<tr>
+<th scope="row">Prevention</th>
+<td style="text-align: right;">31.25%</td>
+<td style="text-align: right;">30.73%</td>
+<td style="text-align: right;">Pending</td>
+</tr>
+<tr>
+<th scope="row">Counterfactual</th>
+<td style="text-align: right;">31.25%</td>
+<td style="text-align: right;">29.30%</td>
+<td style="text-align: right;">Pending</td>
+</tr>
+<tr>
+<th scope="row"><strong>Average</strong></th>
+<td style="text-align: right;"><strong>32.20%</strong></td>
+<td style="text-align: right;"><strong>32.34%</strong></td>
+<td style="text-align: right;"><strong>Pending</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+
+<p><em>Random guessing yields 25% accuracy on these four-choice questions.</em></p>
+<h3 id="the-second-round-of-search">The Second Round of Search</h3>
+<p>I then conducted a second round of post-training to evaluate whether the models could leverage what they learned from the experiences or from the teacher policy. As a baseline, I continued reinforcement learning from the step 180 checkpoint. All three models underwent 60 updates on the same 1,440 new training prompts in the same order, with identical token budgets.</p>
+<figure><a href="figures/second-round.png"><img src="figures/second-round.png" width="2200" height="1320" alt="At step 60, validation pass@1 was 18.36% for mid-training on experiences, 17.64% for continued RL and 16.80% for on-policy distillation."></a></figure>
+<p>The model mid-trained on experiences started 2.08 percentage points ahead of continued reinforcement learning and finished 0.72 points ahead. It led both continued reinforcement learning and on-policy distillation in pass@1 at the two checkpoints evaluated for all three models so far, steps 0 and 60.</p>
+
+
+<h2 id="the-bigger-picture">The Bigger Picture</h2>
+<p>This small-scale experiment was motivated by the hypothesis that pre-training primarily scales learning, while post-training primarily scales search. As we scale pre-training with more compute, better data, and improved architectures, the models can develop stronger intuitions and a deeper causal understanding of the world. With a robust post-training pipeline, models can leverage these improved priors to tackle increasingly complex tasks, explore more real-world environments, and acquire new knowledge. These new experiences can then serve as a target for predictive learning in the next iteration of pre-training or mid-training.</p>
+<p>One can imagine this feedback loop extending to longer-horizon tasks across many domains, where models begin to discover or deduce knowledge beyond what is available in the pre-training data and potentially beyond the limits of human efforts. How best to distill the knowledge acquired through these experiences into synthetic training data remains an open question. Ultimately, what a model discovers through search in one iteration could become part of its intuition in the next.</p>
+<hr />
+<h2 id="appendix">Appendix</h2>
+<h3 id="training-data">Training Data</h3>
+<p>For the experience model, I used 2,247 successful trajectories and 22,695 filtered notes. Each of the 187 mid-training updates included eight blocks of general text, six of successful trajectories, and two of notes. I then started the second round of reinforcement learning directly from this checkpoint.</p>
+<h3 id="evaluation">Evaluation</h3>
+<p>Each validation checkpoint used the same 192 problems across the 24 worlds, with eight attempts per problem. Pass@1 is the fraction of all attempts that succeeded.</p>
+<h3 id="incomplete-experiments">Incomplete Experiments</h3>
+<ul>
+<li><strong>Mid-training followed by SFT</strong> uses general text and distilled notes for mid-training, then successful trajectories and Dolci examples for supervised fine-tuning.</li>
+<li><strong>Mid-training without notes</strong> keeps the same successful trajectories and replaces the distilled notes with an equal number of general text tokens.</li>
+</ul>
+</article>
+</main>
+</body>
+</html>

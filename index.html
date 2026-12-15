@@ -15,6 +15,11 @@
     img { display: block; width: 112px; height: 112px; object-fit: cover; object-position: center 38%; border-radius: 50%; margin-bottom: 24px; }
     p { margin: 0; font-size: 18px; line-height: 1.5; }
     .email { overflow-wrap: anywhere; }
+    h2 { font-size: 21px; margin: 40px 0 10px; }
+    a { color: #184e85; text-underline-offset: 0.15em; text-decoration-thickness: 1px; }
+    a:hover { color: #000; }
+    .post { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; align-items: baseline; }
+    time { font-size: 16px; color: #555; }
     @media (max-width: 480px) { main { margin-top: 56px; } }
   </style>
 </head>
@@ -22,6 +27,11 @@
   <main>
     <img src="frank-li.jpg" alt="Frank Li" width="112" height="112">
     <p>Hi, I'm Frank Li. Reach me at <span class="email">frank7li@engineering[.]upenn[.]edu</span>.</p>
+    <h2>Writing</h2>
+    <p class="post">
+      <a href="the-bitter-lesson-for-language-models/">The Bitter Lesson for Language Models</a>
+      <time datetime="2026-12-15">December 15, 2026</time>
+    </p>
   </main>
 </body>
 </html>
